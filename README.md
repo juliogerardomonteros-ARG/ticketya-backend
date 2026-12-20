@@ -64,15 +64,14 @@ src/
   index.ts            -> arranca el servidor Express
   seed.ts             -> carga datos de ejemplo
   config/db.ts        -> conexión a MongoDB
-  models/             -> User, Cine, Pelicula, Funcion, Butaca
+  models/             -> User, Cine, Pelicula, Funcion, Butaca, Imagen
   middlewares/
     auth.ts           -> verificarToken y soloAdmin
     validar.ts        -> valida el body con Zod
-    subirImagen.ts    -> multer: guarda la imagen de la película
+    subirImagen.ts    -> multer: recibe la imagen y la guarda en MongoDB
   schemas/index.ts    -> schemas de Zod
   utils/precios.ts    -> reglas de 2x1 y descuentos
-  routes/             -> auth, cines, peliculas, funciones
-uploads/              -> imágenes subidas (no se suben a GitHub)
+  routes/             -> auth, cines, peliculas, funciones, imagenes
 ```
 
 ### Scripts
@@ -168,6 +167,7 @@ Todas las rutas empiezan con `/api`. 🔒 = necesita token (`Authorization: Bear
 | GET | `/peliculas` | Lista de películas |
 | GET | `/peliculas/:id` | Una película |
 | POST / PUT / DELETE | `/peliculas` y `/peliculas/:id` 🔒 admin | Gestionar películas. POST y PUT se envían como `multipart/form-data` con un archivo opcional `imagen` |
+| GET | `/imagenes/:id` | Devuelve la imagen de una película (para usar en un `<img>`) |
 | GET | `/funciones?pelicula=ID&cine=ID` | Funciones futuras (`&todas=true` trae todas) |
 | GET | `/funciones/:id` | Una función |
 | POST / PUT / DELETE | `/funciones` y `/funciones/:id` 🔒 admin | Gestionar funciones |
@@ -179,11 +179,11 @@ Todas las rutas empiezan con `/api`. 🔒 = necesita token (`Authorization: Bear
 ### Imagen de las películas
 
 - Cada película puede tener **una imagen** (JPG, PNG o WEBP, hasta 2 MB). Es opcional: si no tiene, la tarjeta usa los colores de fondo y de texto.
-- El admin la sube desde el formulario de películas. El archivo se guarda en la carpeta `uploads/` y en la base solo se guarda la ruta (ej: `/uploads/1734700000000.png`).
-- Las imágenes se ven en `http://localhost:4000/uploads/<archivo>`.
-- Al reemplazar la imagen, quitarla o eliminar la película, el archivo viejo se borra de `uploads/`.
+- El admin la sube desde el formulario de películas. El archivo se guarda **en MongoDB** (colección `imagens`) y en la película solo queda la ruta (ej: `/api/imagenes/65f...`).
+- Se ven en `http://localhost:4000/api/imagenes/<id>`.
+- Al reemplazar la imagen, quitarla o eliminar la película, la imagen vieja se borra de la base.
 - Una imagen vertical (póster, proporción 3:4 o 2:3) queda mejor. Las demás se recortan al centro, sin deformarse.
-- **Ojo:** las imágenes quedan en el disco de tu PC, no en MongoDB. Si el backend se publica en un hosting, ese disco suele borrarse al reiniciar y habría que usar un servicio de imágenes. Para el curso alcanza así.
+- Como están en la base y no en el disco, funcionan también en hostings como Vercel.
 
 ### Cómo funciona la reserva de butacas
 
@@ -201,3 +201,15 @@ Todas las rutas empiezan con `/api`. 🔒 = necesita token (`Authorization: Bear
 - Los porcentajes de descuento están en `src/utils/precios.ts` (`DESCUENTO_JUBILADO` y `DESCUENTO_ESTUDIANTE`).
 - El precio de lista de cada función (9000 en el seed) se puede cambiar desde el panel admin.
 - Si corrés `npm run seed` otra vez se **borran todos los datos** y se vuelven a crear.
+
+---
+
+## 8. Publicar en Vercel
+
+El backend corre en Vercel sin configuración especial: Vercel detecta Express y usa la `app` que exporta `src/index.ts` (`export default app`).
+
+- En tu PC (`npm run dev`) el servidor se levanta con `app.listen`. En Vercel esa parte se saltea (Vercel define la variable `VERCEL`).
+- La conexión a MongoDB se hace en el primer pedido y se reutiliza (`src/config/db.ts`).
+- Las imágenes van a MongoDB, porque el disco de Vercel no es permanente.
+
+**Pasos:** en <https://vercel.com/new> importá este repo y cargá las variables de entorno `MONGODB_URI`, `JWT_SECRET` y `CLIENT_URL` (la URL del frontend en Vercel, sin `/` al final). En MongoDB Atlas, *Network Access* tiene que permitir `0.0.0.0/0`.

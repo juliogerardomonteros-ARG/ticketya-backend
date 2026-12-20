@@ -7,15 +7,19 @@ import authRoutes from "./routes/auth";
 import cinesRoutes from "./routes/cines";
 import peliculasRoutes from "./routes/peliculas";
 import funcionesRoutes from "./routes/funciones";
-import { CARPETA_UPLOADS } from "./middlewares/subirImagen";
+import imagenesRoutes from "./routes/imagenes";
 
 const app = express();
 
 app.use(cors({ origin: process.env.CLIENT_URL }));
 app.use(express.json());
 
-// las imagenes subidas se pueden ver en http://localhost:4000/uploads/archivo.jpg
-app.use("/uploads", express.static(CARPETA_UPLOADS));
+// Antes de cada pedido nos aseguramos de tener la base conectada.
+// (en Vercel no hay un "arranque" del servidor, asi que se conecta en el primer pedido)
+app.use(async (_req, _res, next) => {
+  await conectarDB();
+  next();
+});
 
 app.get("/", (_req, res) => {
   res.json({ mensaje: "API de Ticketya funcionando" });
@@ -25,6 +29,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/cines", cinesRoutes);
 app.use("/api/peliculas", peliculasRoutes);
 app.use("/api/funciones", funcionesRoutes);
+app.use("/api/imagenes", imagenesRoutes);
 
 // si llega una ruta que no existe
 app.use((_req, res) => {
@@ -45,13 +50,18 @@ app.use((error: Error, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ mensaje: "Error del servidor" });
 });
 
-const PORT = process.env.PORT || 4000;
+// En tu PC (npm run dev) levantamos el servidor. En Vercel no hace falta: Vercel usa la "app" exportada.
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 4000;
+  conectarDB()
+    .then(() => {
+      console.log("MongoDB conectado");
+      app.listen(PORT, () => console.log(`Servidor en http://localhost:${PORT}`));
+    })
+    .catch((error) => {
+      console.error("No se pudo conectar a MongoDB:", error.message);
+      process.exit(1);
+    });
+}
 
-conectarDB()
-  .then(() => {
-    app.listen(PORT, () => console.log(`Servidor en http://localhost:${PORT}`));
-  })
-  .catch((error) => {
-    console.error("No se pudo conectar a MongoDB:", error.message);
-    process.exit(1);
-  });
+export default app;

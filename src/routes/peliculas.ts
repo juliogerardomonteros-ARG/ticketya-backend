@@ -3,7 +3,7 @@ import { Pelicula } from "../models/Pelicula";
 import { Funcion } from "../models/Funcion";
 import { Butaca } from "../models/Butaca";
 import { verificarToken, soloAdmin } from "../middlewares/auth";
-import { borrarImagen, subirImagen } from "../middlewares/subirImagen";
+import { borrarImagen, guardarImagen, subirImagen } from "../middlewares/subirImagen";
 import { validar } from "../middlewares/validar";
 import { peliculaSchema } from "../schemas";
 
@@ -31,7 +31,7 @@ router.post("/", verificarToken, soloAdmin, subirImagen, validar(peliculaSchema)
   const { quitarImagen, ...datos } = req.body;
   const pelicula = await Pelicula.create({
     ...datos,
-    imagen: req.file ? "/uploads/" + req.file.filename : "",
+    imagen: req.file ? await guardarImagen(req.file) : "",
   });
   res.status(201).json(pelicula);
 });
@@ -40,7 +40,6 @@ router.post("/", verificarToken, soloAdmin, subirImagen, validar(peliculaSchema)
 router.put("/:id", verificarToken, soloAdmin, subirImagen, validar(peliculaSchema), async (req, res) => {
   const pelicula = await Pelicula.findById(req.params.id);
   if (!pelicula) {
-    if (req.file) borrarImagen(req.file.filename);
     return res.status(404).json({ mensaje: "Pelicula no encontrada" });
   }
 
@@ -49,10 +48,10 @@ router.put("/:id", verificarToken, soloAdmin, subirImagen, validar(peliculaSchem
 
   if (req.file) {
     // reemplaza la imagen anterior
-    borrarImagen(pelicula.imagen);
-    pelicula.imagen = "/uploads/" + req.file.filename;
+    await borrarImagen(pelicula.imagen);
+    pelicula.imagen = await guardarImagen(req.file);
   } else if (quitarImagen === "true") {
-    borrarImagen(pelicula.imagen);
+    await borrarImagen(pelicula.imagen);
     pelicula.imagen = "";
   }
 
@@ -66,7 +65,7 @@ router.delete("/:id", verificarToken, soloAdmin, async (req, res) => {
   if (!pelicula) {
     return res.status(404).json({ mensaje: "Pelicula no encontrada" });
   }
-  borrarImagen(pelicula.imagen);
+  await borrarImagen(pelicula.imagen);
   const funciones = await Funcion.find({ pelicula: pelicula._id }).select("_id");
   const ids = funciones.map((f) => f._id);
   await Butaca.deleteMany({ funcion: { $in: ids } });
